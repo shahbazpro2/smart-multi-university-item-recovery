@@ -1,0 +1,13 @@
+frontend/
+node_modules/
+.git/
+.vscode/
+backend/.env
+backend/mongodb_data/
+backend/seed.js
+backend/seedTestUsers.js
+backend/seedDummyItems.js
+start.command
+start.bat
+*.log
+.DS_Store

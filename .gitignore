@@ -9,6 +9,7 @@ backend/.env
 
 # Local Database & Expo Caches
 backend/mongodb_data/
+.vercel/
 .expo/
 frontend/.expo/
 frontend/dist/
