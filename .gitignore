@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Environment & Secrets
+backend/.env
+.env
+.env.local
+
+# Local Database & Expo Caches
+backend/mongodb_data/
+.expo/
+frontend/.expo/
+frontend/dist/
+frontend/web-build/
+
+# OS / Editor
+.DS_Store
+*.log
