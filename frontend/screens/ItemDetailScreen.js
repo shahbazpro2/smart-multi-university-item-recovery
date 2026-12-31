@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { API_BASE } from '../config';
 import { palette, spacing } from '../theme';
+import AppDialog from '../components/AppDialog';
 
 export default function ItemDetailScreen({ route, navigation }) {
   const { itemId, item: initialItem } = route.params || {};
@@ -14,10 +15,14 @@ export default function ItemDetailScreen({ route, navigation }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(!initialItem);
   const [actionLoading, setActionLoading] = useState(false);
+  const [dialog, setDialog] = useState({ visible: false, tone: 'info', title: '', message: '', confirmLabel: 'OK', cancelLabel: null, onConfirm: null });
+  const closeDialog = () => setDialog((d) => ({ ...d, visible: false }));
 
-  const showAlert = (title, msg) => {
-    if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
-    else Alert.alert(title, msg);
+  const showAlert = (title, msg, tone) => {
+    const inferredTone =
+      tone ||
+      (/error|fail/i.test(title) ? 'danger' : /recovered|complete|success|generated/i.test(title) ? 'success' : 'info');
+    setDialog({ visible: true, tone: inferredTone, title, message: msg, confirmLabel: 'OK', cancelLabel: null, onConfirm: closeDialog });
   };
 
   const loadItem = async () => {
@@ -92,27 +97,28 @@ export default function ItemDetailScreen({ route, navigation }) {
     }
   };
 
-  const handleDelete = async () => {
-    const doDelete = async () => {
-      setActionLoading(true);
-      try {
-        const token = await AsyncStorage.getItem('userToken');
-        await axios.delete(`${API_BASE}/items/${item._id}`, { headers: { Authorization: `Bearer ${token}` } });
-        navigation.goBack();
-      } catch (err) {
-        showAlert('Error', 'Failed to delete item.');
-      } finally {
-        setActionLoading(false);
-      }
-    };
-    if (Platform.OS === 'web') {
-      if (window.confirm('Delete this item report?')) doDelete();
-    } else {
-      Alert.alert('Delete Item', 'Delete this report?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: doDelete },
-      ]);
-    }
+  const handleDelete = () => {
+    setDialog({
+      visible: true,
+      tone: 'danger',
+      title: 'Delete Item Report?',
+      message: `Are you sure you want to permanently delete "${item?.title || 'this item'}"? This action cannot be undone.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      onConfirm: async () => {
+        closeDialog();
+        setActionLoading(true);
+        try {
+          const token = await AsyncStorage.getItem('userToken');
+          await axios.delete(`${API_BASE}/items/${item._id}`, { headers: { Authorization: `Bearer ${token}` } });
+          navigation.goBack();
+        } catch (err) {
+          showAlert('Error', 'Failed to delete item.', 'danger');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
   };
 
   if (loading || !item) {
@@ -276,6 +282,17 @@ export default function ItemDetailScreen({ route, navigation }) {
           </View>
         </View>
       </ScrollView>
+
+      <AppDialog
+        visible={dialog.visible}
+        tone={dialog.tone}
+        title={dialog.title}
+        message={dialog.message}
+        confirmLabel={dialog.confirmLabel}
+        cancelLabel={dialog.cancelLabel}
+        onConfirm={dialog.onConfirm}
+        onDismiss={closeDialog}
+      />
     </View>
   );
 }

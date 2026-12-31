@@ -10,6 +10,7 @@ import { palette, spacing, softShadow } from '../theme';
 import ItemCard from '../components/ItemCard';
 import BottomNav from '../components/BottomNav';
 import NotificationBellMenu from '../components/NotificationBellMenu';
+import AppDialog from '../components/AppDialog';
 import { DEFAULT_CATEGORY_NAMES, fetchActiveCategoryNames } from '../services/categories';
 
 export default function HomeScreen({ navigation }) {
@@ -23,12 +24,12 @@ export default function HomeScreen({ navigation }) {
   const [showAllCampuses, setShowAllCampuses] = useState(false);
   const [loading, setLoading] = useState(true);
   const [postModal, setPostModal] = useState(false);
+  const [logoutDialog, setLogoutDialog] = useState(false);
+  const [expiredDialog, setExpiredDialog] = useState(false);
 
   const handleSessionExpired = async () => {
-    if (Platform.OS === 'web') window.alert('Your session has expired. Please log in again.');
-    else Alert.alert('Session Expired', 'Your session has expired. Please log in again.');
     await AsyncStorage.multiRemove(['userToken', 'userData']);
-    navigation.replace('Login');
+    setExpiredDialog(true);
   };
 
   const loadFeed = async () => {
@@ -84,18 +85,12 @@ export default function HomeScreen({ navigation }) {
     return unsub;
   }, [navigation, selectedCategory, showAllCampuses]);
 
-  const logout = async () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm('Are you sure you want to log out?')) {
-        await AsyncStorage.multiRemove(['userToken', 'userData']);
-        navigation.replace('Login');
-      }
-      return;
-    }
-    Alert.alert('Logout', 'Are you sure you want to log out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Logout', style: 'destructive', onPress: async () => { await AsyncStorage.multiRemove(['userToken', 'userData']); navigation.replace('Login'); } },
-    ]);
+  const logout = () => setLogoutDialog(true);
+
+  const confirmLogout = async () => {
+    setLogoutDialog(false);
+    await AsyncStorage.multiRemove(['userToken', 'userData']);
+    navigation.replace('Login');
   };
 
   const quickTools = [
@@ -282,6 +277,27 @@ export default function HomeScreen({ navigation }) {
           </Button>
         </Modal>
       </Portal>
+
+      <AppDialog
+        visible={logoutDialog}
+        tone="warning"
+        title="Sign Out?"
+        message="You will be returned to the login screen. Your remembered password (if enabled) stays safely cached."
+        confirmLabel="Sign Out"
+        cancelLabel="Stay"
+        onConfirm={confirmLogout}
+        onDismiss={() => setLogoutDialog(false)}
+      />
+
+      <AppDialog
+        visible={expiredDialog}
+        tone="danger"
+        title="Session Expired"
+        message="Your login session has expired. Please sign in again to continue."
+        confirmLabel="Go to Login"
+        onConfirm={() => { setExpiredDialog(false); navigation.replace('Login'); }}
+        onDismiss={() => { setExpiredDialog(false); navigation.replace('Login'); }}
+      />
     </View>
   );
 }

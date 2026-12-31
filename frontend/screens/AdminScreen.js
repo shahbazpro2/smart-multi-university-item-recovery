@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { API_BASE } from '../config';
 import { palette, spacing, softShadow } from '../theme';
+import AppDialog from '../components/AppDialog';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: 'view-dashboard-outline' },
@@ -79,9 +80,43 @@ export default function AdminScreen({ navigation }) {
   const [selectedRole, setSelectedRole] = useState('student');
   const [savingRole, setSavingRole] = useState(false);
 
-  const showAlert = (title, msg) => {
-    if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
-    else Alert.alert(title, msg);
+  const [dialog, setDialog] = useState({ visible: false, tone: 'info', title: '', message: '', confirmLabel: 'OK', cancelLabel: null, onConfirm: null });
+  const closeDialog = () => setDialog((d) => ({ ...d, visible: false }));
+
+  const showAlert = (title, msg, tone) => {
+    const inferredTone =
+      tone ||
+      (/error|fail|invalid|missing/i.test(title)
+        ? 'danger'
+        : /warning|suspend/i.test(title)
+        ? 'warning'
+        : /created|updated|saved|assigned|approved|deleted|reset|ready/i.test(title)
+        ? 'success'
+        : 'info');
+    setDialog({
+      visible: true,
+      tone: inferredTone,
+      title,
+      message: msg,
+      confirmLabel: 'OK',
+      cancelLabel: null,
+      onConfirm: closeDialog,
+    });
+  };
+
+  const showConfirm = ({ title, message, tone = 'danger', confirmLabel = 'Confirm', onConfirm }) => {
+    setDialog({
+      visible: true,
+      tone,
+      title,
+      message,
+      confirmLabel,
+      cancelLabel: 'Cancel',
+      onConfirm: async () => {
+        closeDialog();
+        if (onConfirm) await onConfirm();
+      },
+    });
   };
 
   const getHeaders = async () => {
@@ -184,25 +219,23 @@ export default function AdminScreen({ navigation }) {
     }
   };
 
-  const handleDeleteItem = async (itemId) => {
-    const doDel = async () => {
-      try {
-        const headers = await getHeaders();
-        await axios.delete(`${API_BASE}/admin/items/${itemId}`, { headers });
-        showAlert('Deleted', 'Item report deleted.');
-        loadDashboard();
-      } catch (err) {
-        showAlert('Error', err.response?.data?.error || 'Failed to delete item.');
-      }
-    };
-    if (Platform.OS === 'web') {
-      if (window.confirm('Delete this item report permanently?')) doDel();
-    } else {
-      Alert.alert('Delete Item', 'Delete this item report permanently?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: doDel },
-      ]);
-    }
+  const handleDeleteItem = (itemId) => {
+    showConfirm({
+      title: 'Delete Item Report?',
+      message: 'This will permanently remove the item report from the recovery network. This action cannot be undone.',
+      tone: 'danger',
+      confirmLabel: 'Delete Item',
+      onConfirm: async () => {
+        try {
+          const headers = await getHeaders();
+          await axios.delete(`${API_BASE}/admin/items/${itemId}`, { headers });
+          showAlert('Deleted', 'Item report deleted.', 'success');
+          loadDashboard();
+        } catch (err) {
+          showAlert('Error', err.response?.data?.error || 'Failed to delete item.', 'danger');
+        }
+      },
+    });
   };
 
   const handleReviewClaim = async (claimId, decision) => {
@@ -276,25 +309,23 @@ export default function AdminScreen({ navigation }) {
     }
   };
 
-  const handleDeleteCategory = async (cat) => {
-    const doDel = async () => {
-      try {
-        const headers = await getHeaders();
-        await axios.delete(`${API_BASE}/categories/${cat._id}`, { headers });
-        showAlert('Deleted', `Category "${cat.name}" deleted.`);
-        loadDashboard();
-      } catch (err) {
-        showAlert('Error', err.response?.data?.error || 'Failed to delete category.');
-      }
-    };
-    if (Platform.OS === 'web') {
-      if (window.confirm(`Delete category "${cat.name}"?`)) doDel();
-    } else {
-      Alert.alert('Delete Category', `Delete category "${cat.name}"?`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: doDel },
-      ]);
-    }
+  const handleDeleteCategory = (cat) => {
+    showConfirm({
+      title: 'Delete Category?',
+      message: `Are you sure you want to delete "${cat.name}"? Existing items will keep their label, but it will no longer appear in category selectors.`,
+      tone: 'warning',
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        try {
+          const headers = await getHeaders();
+          await axios.delete(`${API_BASE}/categories/${cat._id}`, { headers });
+          showAlert('Deleted', `Category "${cat.name}" deleted.`, 'success');
+          loadDashboard();
+        } catch (err) {
+          showAlert('Error', err.response?.data?.error || 'Failed to delete category.', 'danger');
+        }
+      },
+    });
   };
 
   const handleSaveAiSettings = async (clearKey = false) => {
@@ -742,7 +773,15 @@ export default function AdminScreen({ navigation }) {
                     <Button
                       mode="outlined"
                       textColor={palette.danger}
-                      onPress={() => handleSaveAiSettings(true)}
+                      onPress={() =>
+                        showConfirm({
+                          title: 'Clear Saved API Key?',
+                          message: 'This removes the stored Gemini API key and switches AI operations back to the built-in local AI engine.',
+                          tone: 'warning',
+                          confirmLabel: 'Clear Key',
+                          onConfirm: () => handleSaveAiSettings(true),
+                        })
+                      }
                       disabled={savingAi}
                       style={{ flex: 1, borderRadius: 12 }}
                     >
@@ -954,6 +993,17 @@ export default function AdminScreen({ navigation }) {
           </View>
         </Modal>
       </Portal>
+
+      <AppDialog
+        visible={dialog.visible}
+        tone={dialog.tone}
+        title={dialog.title}
+        message={dialog.message}
+        confirmLabel={dialog.confirmLabel}
+        cancelLabel={dialog.cancelLabel}
+        onConfirm={dialog.onConfirm}
+        onDismiss={closeDialog}
+      />
     </View>
   );
 }
