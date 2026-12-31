@@ -649,23 +649,48 @@ export default function AdminScreen({ navigation }) {
                   <Switch value={aiEnabled} onValueChange={setAiEnabled} color={palette.primary} />
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: spacing.sm, marginBottom: spacing.md }}>
-                  <Chip
-                    compact
-                    icon={aiEnabled ? 'check-circle-outline' : 'pause-circle-outline'}
-                    style={{ backgroundColor: aiEnabled ? palette.successSoft : palette.surfaceAlt }}
-                    textStyle={{ color: aiEnabled ? palette.success : palette.textMuted, fontWeight: '700', fontSize: 11 }}
-                  >
-                    {aiEnabled ? 'Gemini AI Enabled' : 'Gemini Disabled (Local Fallback)'}
-                  </Chip>
-                  <Chip
-                    compact
-                    icon={aiHasKey ? 'key-check' : 'key-remove'}
-                    style={{ backgroundColor: aiHasKey ? palette.primarySoft : palette.warningSoft }}
-                    textStyle={{ color: aiHasKey ? palette.primary : palette.warning, fontWeight: '700', fontSize: 11 }}
-                  >
-                    {aiHasKey ? `Key: ${aiMaskedKey}` : 'No API Key Saved'}
-                  </Chip>
+                <View style={styles.aiStatusBox}>
+                  <View style={styles.rowBetween}>
+                    <Text variant="labelMedium" style={{ color: palette.textMuted, fontWeight: '600' }}>
+                      Active Engine
+                    </Text>
+                    <View
+                      style={[
+                        styles.statusPill,
+                        { backgroundColor: aiEnabled ? palette.successSoft : palette.surface },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: aiEnabled ? palette.success : palette.textMuted,
+                          fontWeight: '700',
+                          fontSize: 11,
+                        }}
+                      >
+                        {aiEnabled ? 'Gemini AI Enabled' : 'Local AI Fallback'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Divider style={{ marginVertical: 8, backgroundColor: '#D8E0EB' }} />
+
+                  <View style={styles.rowBetween}>
+                    <Text variant="labelMedium" style={{ color: palette.textMuted, fontWeight: '600' }}>
+                      Saved API Key
+                    </Text>
+                    <Text
+                      variant="labelMedium"
+                      numberOfLines={1}
+                      ellipsizeMode="middle"
+                      style={{
+                        color: aiHasKey ? palette.primary : palette.warning,
+                        fontWeight: '700',
+                        maxWidth: '62%',
+                      }}
+                    >
+                      {aiHasKey ? aiMaskedKey : 'Not Configured'}
+                    </Text>
+                  </View>
                 </View>
 
                 <TextInput
@@ -983,6 +1008,22 @@ const styles = StyleSheet.create({
     borderBottomColor: palette.border,
   },
   input: { marginBottom: spacing.sm, backgroundColor: palette.surfaceAlt },
+  aiStatusBox: {
+    backgroundColor: palette.surfaceAlt,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#D8E0EB',
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#D8E0EB',
+  },
   roleOption: {
     borderRadius: 14,
     borderWidth: 1,
