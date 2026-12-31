@@ -9,8 +9,8 @@ import * as ImagePicker from 'expo-image-picker';
 import axios from 'axios';
 import { API_BASE, UNIVERSITY_URL } from '../config';
 import { palette, spacing } from '../theme';
+import { DEFAULT_CATEGORY_NAMES, fetchActiveCategoryNames } from '../services/categories';
 
-const CATEGORIES = ['Electronics', 'Wallets/Bags', 'Keys', 'Clothing', 'ID/Documents', 'Other'];
 const CAMPUS_ZONES = ['Library', 'Cafeteria', 'CS Lab', 'Parking', 'Auditorium', 'Admin Block', 'Main Gate'];
 
 export default function ReportItemScreen({ route, navigation }) {
@@ -27,6 +27,7 @@ export default function ReportItemScreen({ route, navigation }) {
       ? editItem.customQuestions
       : [{ question: '', expectedAnswer: '' }]
   );
+  const [categories, setCategories] = useState(DEFAULT_CATEGORY_NAMES);
   const [category, setCategory] = useState(editItem?.category || 'Electronics');
   const [city, setCity] = useState(editItem?.city || 'Islamabad');
   const [color, setColor] = useState(editItem?.color || '');
@@ -48,10 +49,15 @@ export default function ReportItemScreen({ route, navigation }) {
   useEffect(() => {
     const loadUniversitiesAndDefault = async () => {
       try {
-        const [uniRes, userStr] = await Promise.all([
+        const [uniRes, userStr, catNames] = await Promise.all([
           axios.get(UNIVERSITY_URL),
           AsyncStorage.getItem('userData'),
+          fetchActiveCategoryNames({ includeAll: false }),
         ]);
+        setCategories(catNames);
+        if (!editItem?.category && catNames.length > 0 && !catNames.includes(category)) {
+          setCategory(catNames[0]);
+        }
         const list = uniRes.data || [];
         setUniversities(list);
 
@@ -213,7 +219,7 @@ export default function ReportItemScreen({ route, navigation }) {
 
             <Text variant="labelMedium" style={styles.label}>Category *</Text>
             <View style={styles.chipsWrap}>
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <Chip key={cat} selected={category === cat} onPress={() => setCategory(cat)} style={styles.chip}>
                   {cat}
                 </Chip>

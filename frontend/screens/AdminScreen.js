@@ -13,8 +13,14 @@ const TABS = [
   { id: 'overview', label: 'Overview', icon: 'view-dashboard-outline' },
   { id: 'users', label: 'Users', icon: 'account-group-outline' },
   { id: 'items', label: 'Items & Claims', icon: 'package-variant-closed' },
+  { id: 'categories', label: 'Categories', icon: 'shape-outline' },
   { id: 'universities', label: 'Campuses', icon: 'school-outline' },
   { id: 'audit', label: 'Audit Logs', icon: 'clipboard-text-clock-outline' },
+];
+
+const ICON_PRESETS = [
+  'laptop', 'bag-personal-outline', 'key-variant', 'card-account-details-outline',
+  'tshirt-crew-outline', 'book-open-variant', 'watch', 'headphones', 'cellphone', 'tag-outline',
 ];
 
 const ROLE_OPTIONS = [
@@ -30,7 +36,15 @@ export default function AdminScreen({ navigation }) {
   const [error, setError] = useState('');
   const [data, setData] = useState(null);
   const [users, setUsers] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [userSearch, setUserSearch] = useState('');
+
+  // Category CRUD modal
+  const [catModal, setCatModal] = useState(false);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [catName, setCatName] = useState('');
+  const [catIcon, setCatIcon] = useState('tag-outline');
+  const [savingCat, setSavingCat] = useState(false);
 
   // Add University modal
   const [uniModal, setUniModal] = useState(false);
@@ -64,12 +78,14 @@ export default function AdminScreen({ navigation }) {
     setError('');
     try {
       const headers = await getHeaders();
-      const [dashRes, usersRes] = await Promise.all([
+      const [dashRes, usersRes, catsRes] = await Promise.all([
         axios.get(`${API_BASE}/admin/dashboard`, { headers, timeout: 15000 }),
         axios.get(`${API_BASE}/admin/users`, { headers, timeout: 15000 }),
+        axios.get(`${API_BASE}/categories/all`, { headers, timeout: 15000 }).catch(() => ({ data: [] })),
       ]);
       setData(dashRes.data);
       setUsers(usersRes.data || []);
+      setCategories(catsRes.data || []);
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Failed to load admin data.');
     } finally {
@@ -178,6 +194,83 @@ export default function AdminScreen({ navigation }) {
       loadDashboard();
     } catch (err) {
       showAlert('Error', err.response?.data?.error || 'Failed to review claim.');
+    }
+  };
+
+  const openAddCategory = () => {
+    setEditingCategory(null);
+    setCatName('');
+    setCatIcon('tag-outline');
+    setCatModal(true);
+  };
+
+  const openEditCategory = (cat) => {
+    setEditingCategory(cat);
+    setCatName(cat.name || '');
+    setCatIcon(cat.icon || 'tag-outline');
+    setCatModal(true);
+  };
+
+  const handleSaveCategory = async () => {
+    if (!catName.trim()) {
+      showAlert('Missing Name', 'Please enter a category name.');
+      return;
+    }
+    setSavingCat(true);
+    try {
+      const headers = await getHeaders();
+      if (editingCategory) {
+        const res = await axios.put(
+          `${API_BASE}/categories/${editingCategory._id}`,
+          { name: catName.trim(), icon: catIcon },
+          { headers }
+        );
+        showAlert('Updated', res.data.message);
+      } else {
+        const res = await axios.post(
+          `${API_BASE}/categories`,
+          { name: catName.trim(), icon: catIcon },
+          { headers }
+        );
+        showAlert('Created', res.data.message);
+      }
+      setCatModal(false);
+      loadDashboard();
+    } catch (err) {
+      showAlert('Error', err.response?.data?.error || 'Failed to save category.');
+    } finally {
+      setSavingCat(false);
+    }
+  };
+
+  const handleToggleCategory = async (cat) => {
+    try {
+      const headers = await getHeaders();
+      await axios.put(`${API_BASE}/categories/${cat._id}`, { isActive: cat.isActive === false }, { headers });
+      loadDashboard();
+    } catch (err) {
+      showAlert('Error', 'Failed to update category status.');
+    }
+  };
+
+  const handleDeleteCategory = async (cat) => {
+    const doDel = async () => {
+      try {
+        const headers = await getHeaders();
+        await axios.delete(`${API_BASE}/categories/${cat._id}`, { headers });
+        showAlert('Deleted', `Category "${cat.name}" deleted.`);
+        loadDashboard();
+      } catch (err) {
+        showAlert('Error', err.response?.data?.error || 'Failed to delete category.');
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Delete category "${cat.name}"?`)) doDel();
+    } else {
+      Alert.alert('Delete Category', `Delete category "${cat.name}"?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: doDel },
+      ]);
     }
   };
 
@@ -431,6 +524,40 @@ export default function AdminScreen({ navigation }) {
               </>
             )}
 
+            {/* CATEGORIES CRUD TAB */}
+            {activeTab === 'categories' && (
+              <>
+                <Button mode="contained" icon="plus" onPress={openAddCategory} style={{ marginBottom: spacing.md, borderRadius: 12 }}>
+                  Add New Category
+                </Button>
+                {categories.map((cat) => (
+                  <Surface key={cat._id} style={styles.card} elevation={1}>
+                    <View style={styles.rowBetween}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                        <IconButton icon={cat.icon || 'tag-outline'} iconColor={palette.primary} size={22} style={{ margin: 0, marginRight: 6 }} />
+                        <View style={{ flex: 1 }}>
+                          <Text variant="titleSmall" style={{ color: palette.text, fontWeight: '700' }}>{cat.name}</Text>
+                          <Text variant="labelSmall" style={{ color: cat.isActive === false ? palette.danger : palette.success, fontWeight: '600' }}>
+                            {cat.isActive === false ? 'Disabled (Hidden in app)' : 'Active (Visible in app)'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <IconButton icon="pencil-outline" iconColor={palette.primary} size={20} onPress={() => openEditCategory(cat)} />
+                        <IconButton
+                          icon={cat.isActive === false ? 'eye-off-outline' : 'eye-outline'}
+                          iconColor={cat.isActive === false ? palette.textMuted : palette.success}
+                          size={20}
+                          onPress={() => handleToggleCategory(cat)}
+                        />
+                        <IconButton icon="delete-outline" iconColor={palette.danger} size={20} onPress={() => handleDeleteCategory(cat)} />
+                      </View>
+                    </View>
+                  </Surface>
+                ))}
+              </>
+            )}
+
             {/* UNIVERSITIES TAB */}
             {activeTab === 'universities' && (
               <>
@@ -481,6 +608,58 @@ export default function AdminScreen({ navigation }) {
 
       {/* Add University Modal */}
       <Portal>
+        <Modal visible={catModal} onDismiss={() => setCatModal(false)} contentContainerStyle={styles.modalBox}>
+          <Text variant="titleMedium" style={{ fontWeight: '800', color: palette.text, marginBottom: spacing.sm }}>
+            {editingCategory ? 'Edit Category' : 'Add New Category'}
+          </Text>
+          <TextInput
+            mode="outlined"
+            label="Category Name"
+            placeholder="e.g. Books & Notes"
+            value={catName}
+            onChangeText={setCatName}
+            style={styles.input}
+          />
+          <Text variant="labelMedium" style={{ color: palette.textMuted, marginBottom: 6 }}>
+            Choose Icon
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.md }}>
+            {ICON_PRESETS.map((ic) => {
+              const active = catIcon === ic;
+              return (
+                <Chip
+                  key={ic}
+                  compact
+                  icon={ic}
+                  selected={active}
+                  onPress={() => setCatIcon(ic)}
+                  style={{
+                    backgroundColor: active ? palette.primarySoft : palette.surfaceAlt,
+                    borderWidth: 1,
+                    borderColor: active ? palette.primary : '#D8E0EB',
+                  }}
+                >
+                  {ic.split('-')[0]}
+                </Chip>
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button mode="outlined" onPress={() => setCatModal(false)} style={{ flex: 1, borderRadius: 12 }}>
+              Cancel
+            </Button>
+            <Button
+              mode="contained"
+              onPress={handleSaveCategory}
+              loading={savingCat}
+              disabled={savingCat}
+              style={{ flex: 1, borderRadius: 12 }}
+            >
+              {editingCategory ? 'Update' : 'Create'}
+            </Button>
+          </View>
+        </Modal>
+
         <Modal visible={uniModal} onDismiss={() => setUniModal(false)} contentContainerStyle={styles.modalBox}>
           <Text variant="titleMedium" style={{ fontWeight: '800', color: palette.text, marginBottom: spacing.sm }}>
             Add University

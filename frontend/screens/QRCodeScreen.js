@@ -9,10 +9,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { API_BASE } from '../config';
 import { palette, spacing } from '../theme';
-
-const CATEGORIES = ['Electronics', 'Wallets/Bags', 'Keys', 'Clothing', 'ID/Documents', 'Other'];
+import { DEFAULT_CATEGORY_NAMES, fetchActiveCategoryNames } from '../services/categories';
 
 export default function QRCodeScreen({ route, navigation }) {
+  const [categories, setCategories] = useState(DEFAULT_CATEGORY_NAMES);
   const [activeTab, setActiveTab] = useState(route.params?.initialTab || 'scan');
   const [codeInput, setCodeInput] = useState('');
   const [scanResult, setScanResult] = useState(null);
@@ -42,10 +42,12 @@ export default function QRCodeScreen({ route, navigation }) {
   const loadMyQRData = async () => {
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const [qrRes, itemsRes] = await Promise.all([
+      const [qrRes, itemsRes, catNames] = await Promise.all([
         axios.get(`${API_BASE}/qr/my`, { headers: { Authorization: `Bearer ${token}` } }),
         axios.get(`${API_BASE}/items?mine=true`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetchActiveCategoryNames({ includeAll: false }),
       ]);
+      setCategories(catNames);
       setMyQRs(qrRes.data || []);
       setMyItems(itemsRes.data || []);
     } catch (err) {
@@ -348,7 +350,7 @@ export default function QRCodeScreen({ route, navigation }) {
           </Text>
           <TextInput mode="outlined" dense label="Belonging Name *" placeholder="e.g., MacBook Air M2" value={preTitle} onChangeText={setPreTitle} style={styles.input} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.sm }}>
-            {CATEGORIES.map(c => (
+            {categories.map(c => (
               <Chip key={c} compact selected={preCategory === c} onPress={() => setPreCategory(c)} style={{ marginRight: 6, marginBottom: 6 }}>
                 {c}
               </Chip>

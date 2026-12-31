@@ -9,6 +9,7 @@ import * as ImagePicker from 'expo-image-picker';
 import axios from 'axios';
 import { API_BASE, UNIVERSITY_URL } from '../config';
 import { palette, spacing, softShadow } from '../theme';
+import { DEFAULT_CATEGORY_NAMES, fetchActiveCategoryNames } from '../services/categories';
 
 export default function SearchScreen({ navigation }) {
   const [items, setItems] = useState([]);
@@ -28,14 +29,18 @@ export default function SearchScreen({ navigation }) {
   const [visualMode, setVisualMode] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
 
+  const [categories, setCategories] = useState(['All', ...DEFAULT_CATEGORY_NAMES]);
+
   useEffect(() => {
     const loadMeta = async () => {
       try {
-        const [uniRes, userStr] = await Promise.all([
+        const [uniRes, userStr, catNames] = await Promise.all([
           axios.get(UNIVERSITY_URL).catch(() => ({ data: [] })),
           AsyncStorage.getItem('userData'),
+          fetchActiveCategoryNames({ includeAll: true }),
         ]);
         setUniversities(uniRes.data || []);
+        setCategories(catNames);
         if (userStr) {
           const u = JSON.parse(userStr);
           setUserAccountType(u.accountType || (u.universityId ? 'university' : 'public'));
@@ -44,8 +49,6 @@ export default function SearchScreen({ navigation }) {
     };
     loadMeta();
   }, []);
-
-  const categories = ['All', 'Electronics', 'Wallets/Bags', 'Keys', 'Clothing', 'ID/Documents', 'Other'];
 
   const showAlert = (title, msg) => {
     if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);

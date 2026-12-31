@@ -10,12 +10,12 @@ import { palette, spacing, softShadow } from '../theme';
 import ItemCard from '../components/ItemCard';
 import BottomNav from '../components/BottomNav';
 import NotificationBellMenu from '../components/NotificationBellMenu';
-
-const CATEGORIES = ['All', 'Electronics', 'Wallets/Bags', 'Keys', 'ID/Documents', 'Clothing', 'Other'];
+import { DEFAULT_CATEGORY_NAMES, fetchActiveCategoryNames } from '../services/categories';
 
 export default function HomeScreen({ navigation }) {
   const [user, setUser] = useState(null);
   const [items, setItems] = useState([]);
+  const [categories, setCategories] = useState(['All', ...DEFAULT_CATEGORY_NAMES]);
   const [stats, setStats] = useState({ lost: 0, found: 0, recovered: 0 });
   const [unreadCount, setUnreadCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,11 +55,13 @@ export default function HomeScreen({ navigation }) {
       if (searchQuery.trim()) q += `query=${encodeURIComponent(searchQuery.trim())}&`;
       if (selectedCategory !== 'All') q += `category=${encodeURIComponent(selectedCategory)}&`;
 
-      const [itemsRes, allStatsRes, notifRes] = await Promise.all([
+      const [itemsRes, allStatsRes, notifRes, catNames] = await Promise.all([
         axios.get(`${API_BASE}/items${q}`, { headers }),
         axios.get(`${API_BASE}/items?crossUniversity=${showAllCampuses}&includeRecovered=true`, { headers }),
         axios.get(`${API_BASE}/notifications`, { headers }).catch(() => ({ data: { unreadCount: 0 } })),
+        fetchActiveCategoryNames({ includeAll: true }),
       ]);
+      setCategories(catNames);
 
       setItems(itemsRes.data || []);
       const allList = allStatsRes.data || [];
@@ -191,7 +193,7 @@ export default function HomeScreen({ navigation }) {
             >
               {showAllCampuses ? 'All Campuses' : 'My Campus'}
             </Chip>
-            {CATEGORIES.map((cat) => {
+            {categories.map((cat) => {
               const active = selectedCategory === cat;
               return (
                 <Chip

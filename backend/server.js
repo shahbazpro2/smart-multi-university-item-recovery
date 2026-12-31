@@ -146,6 +146,7 @@ app.use('/api', async (req, res, next) => {
 // Routes
 app.use('/api/auth', authLimiter, require('./routes/auth'));
 app.use('/api/university', require('./routes/university'));
+app.use('/api/categories', require('./routes/categories'));
 app.use('/api/profile', require('./routes/profile'));
 app.use('/api/items', require('./routes/items'));
 app.use('/api/admin', require('./routes/admin'));
