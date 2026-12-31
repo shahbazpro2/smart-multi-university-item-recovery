@@ -36,7 +36,7 @@ router.get('/', async (req, res) => {
 
     // Check which found items have approved claims by the current user
     const uid = req.user._id.toString();
-    const isAdmin = req.user.role === 'admin';
+    const isAdmin = req.user.role === 'admin' || req.user.role === 'superadmin';
     const foundIds = valid.map(m => m.foundItemId._id);
     const approvedClaims = await Claim.find({
       itemId: { $in: foundIds },
@@ -96,7 +96,7 @@ router.put('/:id/status', async (req, res) => {
     const uid = req.user._id.toString();
     const isOwner = match.lostItemId?.user?.toString() === uid;
     const isFinder = match.foundItemId?.user?.toString() === uid;
-    if (!isOwner && !isFinder && req.user.role !== 'admin') {
+    if (!isOwner && !isFinder && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Not authorized to update this match.' });
     }
 

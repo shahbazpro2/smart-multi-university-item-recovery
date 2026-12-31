@@ -48,7 +48,7 @@ export default function ItemDetailScreen({ route, navigation }) {
   const ownerId = item?.user?._id || item?.user;
   const myId = currentUser?._id || currentUser?.id;
   const isOwner = ownerId && myId && String(ownerId) === String(myId);
-  const isAdmin = currentUser?.role === 'admin';
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'superadmin';
   const isRecovered = item?.status === 'recovered' || item?.status === 'resolved';
 
   const handleMarkRecovered = async () => {

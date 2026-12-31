@@ -31,11 +31,17 @@ exports.protect = async (req, res, next) => {
   }
 };
 
-// Role based access control – pass allowed roles as array
+// Helper: true for both admin and superadmin
+exports.isAdminRole = (role) => role === 'admin' || role === 'superadmin';
+
+// Role based access control – pass allowed roles as array (superadmin always allowed)
 exports.authorize = (...roles) => {
   return (req, res, next) => {
     if (!req.user) {
       return res.status(500).json({ error: 'User not attached to request' });
+    }
+    if (req.user.role === 'superadmin') {
+      return next();
     }
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({ error: 'User role not authorized' });

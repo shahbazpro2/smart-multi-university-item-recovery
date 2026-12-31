@@ -191,6 +191,20 @@ export default function ProfileScreen({ navigation }) {
             </Button>
           )}
 
+          {/* Super Admin Module Shortcut (Visible only to Super User / Admin) */}
+          {(profile.role === 'superadmin' || profile.role === 'admin') && (
+            <Surface style={[styles.card, { borderColor: palette.dangerSoft }]} elevation={2}>
+              <List.Item
+                title="Super Admin Module"
+                description="Manage users, roles, claims, universities & audit logs"
+                titleStyle={{ color: palette.danger, fontWeight: '800' }}
+                left={(p) => <List.Icon {...p} icon="shield-crown-outline" color={palette.danger} />}
+                right={(p) => <List.Icon {...p} icon="chevron-right" color={palette.danger} />}
+                onPress={() => navigation.navigate('Admin')}
+              />
+            </Surface>
+          )}
+
           {/* Saved Search Alerts */}
           <Surface style={styles.card} elevation={2}>
             <Text variant="titleSmall" style={styles.sectionHeader}>Saved Search Alerts ({savedSearches.length})</Text>

@@ -102,6 +102,9 @@ export default function HomeScreen({ navigation }) {
     { id: 'ClaimVerification', label: 'Claims & PIN', icon: 'shield-check-outline', color: palette.success, bg: palette.successSoft },
     { id: 'Chat', label: 'Anon Chat', icon: 'message-lock-outline', color: palette.primary, bg: palette.primarySoft },
   ];
+  if (user?.role === 'superadmin' || user?.role === 'admin') {
+    quickTools.unshift({ id: 'Admin', label: 'Super Admin', icon: 'shield-crown-outline', color: palette.danger, bg: palette.dangerSoft });
+  }
 
   return (
     <View style={styles.root}>

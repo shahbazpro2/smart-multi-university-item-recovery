@@ -69,7 +69,7 @@ router.get('/thread/:conversationId', async (req, res) => {
       const participates = messages.some(
         m => m.senderId.toString() === uid || m.receiverId.toString() === uid
       );
-      if (!participates && req.user.role !== 'admin') {
+      if (!participates && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
         return res.status(403).json({ error: 'Not authorized to view this conversation.' });
       }
     }
@@ -120,7 +120,7 @@ router.post('/send', async (req, res) => {
         // Enforce ownership verification before allowing chat when item has custom ownership questions
         const isItemReporter = String(item.user) === String(req.user._id);
         const hasQuestions = Array.isArray(item.customQuestions) && item.customQuestions.length > 0;
-        if (hasQuestions && !isItemReporter && req.user.role !== 'admin') {
+        if (hasQuestions && !isItemReporter && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
           const approvedClaim = await Claim.findOne({
             itemId: item._id,
             claimantId: req.user._id,

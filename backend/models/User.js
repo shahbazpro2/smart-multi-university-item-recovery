@@ -7,7 +7,7 @@ const userSchema = new mongoose.Schema({
   googleId: { type: String, default: null },
   universityId: { type: mongoose.Schema.Types.ObjectId, ref: 'University', default: null },
   accountType: { type: String, enum: ['university', 'public'], default: 'university' },
-  role: { type: String, enum: ['student', 'staff', 'admin'], default: 'student' },
+  role: { type: String, enum: ['student', 'staff', 'admin', 'superadmin'], default: 'student' },
   profileImage: { type: String, default: '' },
   phoneNumber: { type: String, default: '' },
   isVerified: { type: Boolean, default: true },

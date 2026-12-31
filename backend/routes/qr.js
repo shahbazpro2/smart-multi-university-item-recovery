@@ -59,7 +59,7 @@ router.post('/generate/:itemId', async (req, res) => {
     const item = await Item.findById(req.params.itemId);
     if (!item) return res.status(404).json({ error: 'Item not found.' });
 
-    if (item.user.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (item.user.toString() !== req.user._id.toString() && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Only the item owner can generate a QR code for this item.' });
     }
 

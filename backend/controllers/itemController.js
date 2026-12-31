@@ -13,7 +13,7 @@ function sanitizeItemForViewer(item, viewer) {
   const obj = item.toObject ? item.toObject() : { ...item };
   const ownerId = obj.user?._id ? String(obj.user._id) : String(obj.user);
   const viewerId = String(viewer._id);
-  if (ownerId !== viewerId && viewer.role !== 'admin') {
+  if (ownerId !== viewerId && viewer.role !== 'admin' && viewer.role !== 'superadmin') {
     obj.hasPrivateDetails = Boolean(obj.privateDetails && obj.privateDetails.trim());
     obj.customQuestionsCount = Array.isArray(obj.customQuestions) ? obj.customQuestions.length : 0;
     delete obj.privateDetails;
@@ -125,7 +125,7 @@ exports.getItems = async (req, res) => {
       delete filter.type;
     } else if (universityId && universityId !== 'all') {
       filter.universityId = universityId === 'public' ? null : universityId;
-    } else if (crossUniversity !== 'true' && req.user.accountType !== 'public' && req.user.universityId && req.user.role !== 'admin') {
+    } else if (crossUniversity !== 'true' && req.user.accountType !== 'public' && req.user.universityId && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       // University accounts see their own university's items by default
       filter.universityId = req.user.universityId._id || req.user.universityId;
     }
@@ -189,7 +189,7 @@ exports.visualSearch = async (req, res) => {
       type: type || { $in: ['lost', 'found'] },
       status: { $nin: ['recovered', 'resolved'] },
     };
-    if (crossUniversity !== true && req.user.universityId && req.user.role !== 'admin') {
+    if (crossUniversity !== true && req.user.universityId && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       baseFilter.universityId = req.user.universityId._id || req.user.universityId;
     }
 
@@ -212,7 +212,7 @@ exports.getItemById = async (req, res) => {
     const sanitized = sanitizeItemForViewer(item, req.user);
     const ownerId = item.user?._id ? String(item.user._id) : String(item.user);
     const isOwner = ownerId === String(req.user._id);
-    const isAdmin = req.user.role === 'admin';
+    const isAdmin = req.user.role === 'admin' || req.user.role === 'superadmin';
     const hasQuestions = Array.isArray(item.customQuestions) && item.customQuestions.length > 0;
 
     let userClaimStatus = null;
@@ -239,7 +239,7 @@ exports.updateItem = async (req, res) => {
     const item = await Item.findById(id);
     if (!item) return res.status(404).json({ error: 'Item not found' });
 
-    if (item.user.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (item.user.toString() !== req.user._id.toString() && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Not authorized to update this item' });
     }
 
@@ -285,7 +285,7 @@ exports.deleteItem = async (req, res) => {
     const item = await Item.findById(req.params.id);
     if (!item) return res.status(404).json({ error: 'Item not found.' });
 
-    if (item.user.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (item.user.toString() !== req.user._id.toString() && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Not authorized to delete this item.' });
     }
 

@@ -1,0 +1,548 @@
+import React, { useState, useEffect } from 'react';
+import { View, StyleSheet, ScrollView, Alert, Platform } from 'react-native';
+import {
+  Appbar, Surface, Text, Chip, Button, ActivityIndicator, Searchbar,
+  List, Divider, TextInput, Portal, Modal, IconButton,
+} from 'react-native-paper';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+import { API_BASE } from '../config';
+import { palette, spacing, softShadow } from '../theme';
+
+const TABS = [
+  { id: 'overview', label: 'Overview', icon: 'view-dashboard-outline' },
+  { id: 'users', label: 'Users', icon: 'account-group-outline' },
+  { id: 'items', label: 'Items & Claims', icon: 'package-variant-closed' },
+  { id: 'universities', label: 'Campuses', icon: 'school-outline' },
+  { id: 'audit', label: 'Audit Logs', icon: 'clipboard-text-clock-outline' },
+];
+
+export default function AdminScreen({ navigation }) {
+  const [activeTab, setActiveTab] = useState('overview');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [data, setData] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [userSearch, setUserSearch] = useState('');
+
+  // Add University modal
+  const [uniModal, setUniModal] = useState(false);
+  const [uniName, setUniName] = useState('');
+  const [uniDomain, setUniDomain] = useState('');
+  const [uniCity, setUniCity] = useState('Islamabad');
+
+  // Password Reset modal
+  const [resetModal, setResetModal] = useState(false);
+  const [resetTarget, setResetTarget] = useState(null);
+  const [newPassword, setNewPassword] = useState('password123');
+
+  const showAlert = (title, msg) => {
+    if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
+    else Alert.alert(title, msg);
+  };
+
+  const getHeaders = async () => {
+    const token = await AsyncStorage.getItem('userToken');
+    return { Authorization: `Bearer ${token}` };
+  };
+
+  const loadDashboard = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const headers = await getHeaders();
+      const [dashRes, usersRes] = await Promise.all([
+        axios.get(`${API_BASE}/admin/dashboard`, { headers, timeout: 15000 }),
+        axios.get(`${API_BASE}/admin/users`, { headers, timeout: 15000 }),
+      ]);
+      setData(dashRes.data);
+      setUsers(usersRes.data || []);
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Failed to load admin data.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
+
+  const searchUsers = async () => {
+    try {
+      const headers = await getHeaders();
+      const q = userSearch.trim() ? `?search=${encodeURIComponent(userSearch.trim())}` : '';
+      const res = await axios.get(`${API_BASE}/admin/users${q}`, { headers });
+      setUsers(res.data || []);
+    } catch (err) {
+      showAlert('Error', 'Failed to search users.');
+    }
+  };
+
+  const handleToggleUserStatus = async (u) => {
+    try {
+      const headers = await getHeaders();
+      const res = await axios.put(`${API_BASE}/admin/users/${u._id}/status`, { isActive: u.isActive === false }, { headers });
+      showAlert('Updated', res.data.message);
+      loadDashboard();
+    } catch (err) {
+      showAlert('Error', err.response?.data?.error || 'Failed to update user status.');
+    }
+  };
+
+  const handleCycleRole = async (u) => {
+    const order = ['student', 'staff', 'admin', 'superadmin'];
+    const nextRole = order[(order.indexOf(u.role) + 1) % order.length];
+    try {
+      const headers = await getHeaders();
+      const res = await axios.put(`${API_BASE}/admin/users/${u._id}/role`, { role: nextRole }, { headers });
+      showAlert('Role Updated', res.data.message);
+      loadDashboard();
+    } catch (err) {
+      showAlert('Error', err.response?.data?.error || 'Failed to update role.');
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!resetTarget || !newPassword.trim()) return;
+    try {
+      const headers = await getHeaders();
+      const res = await axios.post(
+        `${API_BASE}/admin/reset-password`,
+        { userId: resetTarget._id, newPassword: newPassword.trim() },
+        { headers }
+      );
+      setResetModal(false);
+      showAlert('Password Reset', res.data.message);
+    } catch (err) {
+      showAlert('Error', err.response?.data?.error || 'Failed to reset password.');
+    }
+  };
+
+  const handleDeleteItem = async (itemId) => {
+    const doDel = async () => {
+      try {
+        const headers = await getHeaders();
+        await axios.delete(`${API_BASE}/admin/items/${itemId}`, { headers });
+        showAlert('Deleted', 'Item report deleted.');
+        loadDashboard();
+      } catch (err) {
+        showAlert('Error', err.response?.data?.error || 'Failed to delete item.');
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm('Delete this item report permanently?')) doDel();
+    } else {
+      Alert.alert('Delete Item', 'Delete this item report permanently?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: doDel },
+      ]);
+    }
+  };
+
+  const handleReviewClaim = async (claimId, decision) => {
+    try {
+      const headers = await getHeaders();
+      const res = await axios.put(
+        `${API_BASE}/claims/${claimId}/admin-review`,
+        { decision, adminNotes: `Manually ${decision} by Super User.` },
+        { headers }
+      );
+      showAlert('Claim Reviewed', res.data.message || `Claim ${decision}.`);
+      loadDashboard();
+    } catch (err) {
+      showAlert('Error', err.response?.data?.error || 'Failed to review claim.');
+    }
+  };
+
+  const handleAddUniversity = async () => {
+    if (!uniName.trim() || !uniDomain.trim()) {
+      showAlert('Missing Fields', 'Enter university name and domain.');
+      return;
+    }
+    try {
+      const headers = await getHeaders();
+      await axios.post(
+        `${API_BASE}/admin/universities`,
+        { name: uniName.trim(), domain: uniDomain.trim(), city: uniCity.trim() || 'Islamabad' },
+        { headers }
+      );
+      setUniModal(false);
+      setUniName('');
+      setUniDomain('');
+      showAlert('Added', 'University added successfully.');
+      loadDashboard();
+    } catch (err) {
+      showAlert('Error', err.response?.data?.error || 'Failed to add university.');
+    }
+  };
+
+  const handleToggleUniversity = async (id) => {
+    try {
+      const headers = await getHeaders();
+      await axios.put(`${API_BASE}/admin/universities/${id}/toggle`, {}, { headers });
+      loadDashboard();
+    } catch (err) {
+      showAlert('Error', 'Failed to toggle university.');
+    }
+  };
+
+  const handleExportCsv = async () => {
+    try {
+      const headers = await getHeaders();
+      const res = await axios.get(`${API_BASE}/admin/export-csv`, { headers });
+      const csvText = typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
+      if (Platform.OS === 'web') {
+        const blob = new Blob([csvText], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'smuirs-report.csv';
+        a.click();
+      } else {
+        showAlert('CSV Export Ready', `${csvText.split('\n').length - 1} rows generated.`);
+      }
+    } catch (err) {
+      showAlert('Error', 'Failed to export CSV.');
+    }
+  };
+
+  const stats = data?.stats || {};
+
+  return (
+    <View style={styles.root}>
+      <Appbar.Header style={styles.appbar}>
+        <Appbar.BackAction onPress={() => navigation.goBack()} color={palette.text} />
+        <Appbar.Content
+          title="Super Admin Module"
+          subtitle="Global Multi-University Control"
+          titleStyle={{ color: palette.text, fontWeight: '800', fontSize: 18 }}
+          subtitleStyle={{ color: palette.primary, fontSize: 11, fontWeight: '600' }}
+        />
+        <Appbar.Action icon="download-outline" color={palette.primary} onPress={handleExportCsv} />
+        <Appbar.Action icon="refresh" color={palette.primary} onPress={loadDashboard} />
+      </Appbar.Header>
+
+      {/* Navigation Tabs */}
+      <View style={styles.tabsWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: spacing.md }}>
+          {TABS.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <Chip
+                key={t.id}
+                compact
+                icon={t.icon}
+                selected={active}
+                selectedColor={palette.primary}
+                onPress={() => setActiveTab(t.id)}
+                style={{
+                  backgroundColor: active ? palette.primarySoft : palette.surface,
+                  borderWidth: 1,
+                  borderColor: active ? palette.primary : '#D8E0EB',
+                }}
+                textStyle={{ color: active ? palette.onPrimarySoft : palette.textMuted, fontWeight: active ? '700' : '500' }}
+              >
+                {t.label}
+              </Chip>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {loading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={palette.primary} />
+        </View>
+      ) : error ? (
+        <View style={styles.centered}>
+          <Text variant="titleMedium" style={{ color: palette.danger, fontWeight: '700' }}>Access Error</Text>
+          <Text variant="bodySmall" style={{ color: palette.textMuted, marginTop: 4, textAlign: 'center' }}>{error}</Text>
+          <Button mode="contained" onPress={loadDashboard} style={{ marginTop: spacing.md }}>Retry</Button>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={styles.container}>
+            {/* OVERVIEW TAB */}
+            {activeTab === 'overview' && (
+              <>
+                <View style={styles.kpiGrid}>
+                  {[
+                    { label: 'Total Users', value: stats.totalUsers ?? 0, color: palette.primary },
+                    { label: 'Active Items', value: stats.totalItems ?? 0, color: palette.secondary },
+                    { label: 'Recovery Rate', value: `${stats.recoveryRate ?? 0}%`, color: palette.success },
+                    { label: 'AI Matches', value: stats.totalMatches ?? 0, color: palette.primary },
+                    { label: 'Pending Claims', value: stats.pendingClaims ?? 0, color: palette.warning },
+                    { label: 'Suspended', value: stats.suspendedUsers ?? 0, color: palette.danger },
+                  ].map((k) => (
+                    <Surface key={k.label} style={styles.kpiCard} elevation={1}>
+                      <Text variant="headlineSmall" style={{ color: k.color, fontWeight: '800' }}>{k.value}</Text>
+                      <Text variant="labelSmall" style={{ color: palette.textMuted, marginTop: 2 }}>{k.label}</Text>
+                    </Surface>
+                  ))}
+                </View>
+
+                <Surface style={styles.card} elevation={1}>
+                  <Text variant="titleSmall" style={styles.cardTitle}>System Notices</Text>
+                  {(data?.systemNotices || []).map((n) => (
+                    <View key={n.id} style={styles.noticeRow}>
+                      <Text variant="bodySmall" style={{ color: palette.text }}>{n.text}</Text>
+                    </View>
+                  ))}
+                </Surface>
+
+                <Surface style={styles.card} elevation={1}>
+                  <Text variant="titleSmall" style={styles.cardTitle}>Category Breakdown</Text>
+                  {(data?.categoryBreakdown || []).map((c) => (
+                    <List.Item
+                      key={c._id || 'Other'}
+                      title={c._id || 'Other'}
+                      right={() => <Chip compact>{c.count}</Chip>}
+                    />
+                  ))}
+                </Surface>
+              </>
+            )}
+
+            {/* USERS TAB */}
+            {activeTab === 'users' && (
+              <>
+                <Searchbar
+                  placeholder="Search users by name or email..."
+                  value={userSearch}
+                  onChangeText={setUserSearch}
+                  onSubmitEditing={searchUsers}
+                  onIconPress={searchUsers}
+                  style={styles.searchbar}
+                />
+                {users.map((u) => (
+                  <Surface key={u._id} style={styles.card} elevation={1}>
+                    <View style={styles.rowBetween}>
+                      <View style={{ flex: 1 }}>
+                        <Text variant="titleSmall" style={{ color: palette.text, fontWeight: '700' }}>{u.name}</Text>
+                        <Text variant="bodySmall" style={{ color: palette.textMuted }}>{u.email}</Text>
+                      </View>
+                      <Chip
+                        compact
+                        style={{ backgroundColor: u.role === 'superadmin' ? palette.dangerSoft : palette.primarySoft }}
+                        textStyle={{ color: u.role === 'superadmin' ? palette.danger : palette.primary, fontWeight: '700', fontSize: 11 }}
+                      >
+                        {(u.role || 'student').toUpperCase()}
+                      </Chip>
+                    </View>
+                    <View style={styles.actionRow}>
+                      <Button mode="outlined" compact onPress={() => handleCycleRole(u)}>
+                        Switch Role
+                      </Button>
+                      <Button
+                        mode="outlined"
+                        compact
+                        onPress={() => { setResetTarget(u); setNewPassword('password123'); setResetModal(true); }}
+                      >
+                        Reset PW
+                      </Button>
+                      {u.role !== 'superadmin' && (
+                        <Button
+                          mode="contained-tonal"
+                          compact
+                          textColor={u.isActive === false ? palette.success : palette.danger}
+                          onPress={() => handleToggleUserStatus(u)}
+                        >
+                          {u.isActive === false ? 'Activate' : 'Suspend'}
+                        </Button>
+                      )}
+                    </View>
+                  </Surface>
+                ))}
+              </>
+            )}
+
+            {/* ITEMS & CLAIMS TAB */}
+            {activeTab === 'items' && (
+              <>
+                <Surface style={styles.card} elevation={1}>
+                  <Text variant="titleSmall" style={styles.cardTitle}>Pending Claims Queue ({(data?.claimsQueue || []).length})</Text>
+                  {(data?.claimsQueue || []).length === 0 ? (
+                    <Text variant="bodySmall" style={{ color: palette.textMuted }}>No pending claims awaiting review.</Text>
+                  ) : (
+                    (data?.claimsQueue || []).map((c) => (
+                      <View key={c._id} style={styles.subItem}>
+                        <Text variant="labelLarge" style={{ color: palette.text, fontWeight: '700' }}>
+                          {c.itemId?.title || 'Item'} — {Math.round((c.verificationScore || 0) * 100)}%
+                        </Text>
+                        <Text variant="bodySmall" style={{ color: palette.textMuted }}>
+                          Claimant: {c.claimantId?.name} ({c.claimantId?.email})
+                        </Text>
+                        <View style={styles.actionRow}>
+                          <Button mode="contained" compact buttonColor={palette.success} onPress={() => handleReviewClaim(c._id, 'approved')}>
+                            Approve
+                          </Button>
+                          <Button mode="outlined" compact textColor={palette.danger} onPress={() => handleReviewClaim(c._id, 'rejected')}>
+                            Reject
+                          </Button>
+                        </View>
+                      </View>
+                    ))
+                  )}
+                </Surface>
+
+                <Surface style={styles.card} elevation={1}>
+                  <Text variant="titleSmall" style={styles.cardTitle}>Recent Item Reports ({(data?.recentItems || []).length})</Text>
+                  {(data?.recentItems || []).map((it) => (
+                    <View key={it._id} style={styles.subItem}>
+                      <View style={styles.rowBetween}>
+                        <View style={{ flex: 1 }}>
+                          <Text variant="labelLarge" style={{ color: palette.text, fontWeight: '700' }}>{it.title}</Text>
+                          <Text variant="bodySmall" style={{ color: palette.textMuted }}>
+                            {(it.type || '').toUpperCase()} • {it.category} • {it.location}
+                          </Text>
+                        </View>
+                        <IconButton icon="delete-outline" iconColor={palette.danger} size={20} onPress={() => handleDeleteItem(it._id)} />
+                      </View>
+                    </View>
+                  ))}
+                </Surface>
+              </>
+            )}
+
+            {/* UNIVERSITIES TAB */}
+            {activeTab === 'universities' && (
+              <>
+                <Button mode="contained" icon="plus" onPress={() => setUniModal(true)} style={{ marginBottom: spacing.md, borderRadius: 12 }}>
+                  Add New University
+                </Button>
+                {(data?.universities || []).map((uni) => (
+                  <Surface key={uni._id} style={styles.card} elevation={1}>
+                    <View style={styles.rowBetween}>
+                      <View style={{ flex: 1 }}>
+                        <Text variant="titleSmall" style={{ color: palette.text, fontWeight: '700' }}>{uni.name}</Text>
+                        <Text variant="bodySmall" style={{ color: palette.textMuted }}>
+                          @{uni.domain} • {uni.city || 'Pakistan'}
+                        </Text>
+                      </View>
+                      <Button mode="outlined" compact onPress={() => handleToggleUniversity(uni._id)}>
+                        {uni.isActive === false ? 'Enable' : 'Active'}
+                      </Button>
+                    </View>
+                  </Surface>
+                ))}
+              </>
+            )}
+
+            {/* AUDIT LOGS TAB */}
+            {activeTab === 'audit' && (
+              <Surface style={styles.card} elevation={1}>
+                <Text variant="titleSmall" style={styles.cardTitle}>Admin Audit Trail</Text>
+                {(data?.auditLogs || []).length === 0 ? (
+                  <Text variant="bodySmall" style={{ color: palette.textMuted }}>No audit entries recorded yet.</Text>
+                ) : (
+                  (data?.auditLogs || []).map((log, idx) => (
+                    <React.Fragment key={log._id || idx}>
+                      <List.Item
+                        title={log.action}
+                        description={`${log.details || ''} • by ${log.adminEmail || 'admin'} • ${new Date(log.createdAt).toLocaleString()}`}
+                        left={(p) => <List.Icon {...p} icon="shield-check-outline" color={palette.primary} />}
+                      />
+                      {idx < (data?.auditLogs || []).length - 1 && <Divider />}
+                    </React.Fragment>
+                  ))
+                )}
+              </Surface>
+            )}
+          </View>
+        </ScrollView>
+      )}
+
+      {/* Add University Modal */}
+      <Portal>
+        <Modal visible={uniModal} onDismiss={() => setUniModal(false)} contentContainerStyle={styles.modalBox}>
+          <Text variant="titleMedium" style={{ fontWeight: '800', color: palette.text, marginBottom: spacing.sm }}>
+            Add University
+          </Text>
+          <TextInput mode="outlined" label="University Name" value={uniName} onChangeText={setUniName} style={styles.input} />
+          <TextInput mode="outlined" label="Email Domain (e.g. fast.edu.pk)" value={uniDomain} onChangeText={setUniDomain} autoCapitalize="none" style={styles.input} />
+          <TextInput mode="outlined" label="City" value={uniCity} onChangeText={setUniCity} style={styles.input} />
+          <Button mode="contained" onPress={handleAddUniversity} style={{ marginTop: spacing.xs, borderRadius: 12 }}>
+            Save University
+          </Button>
+        </Modal>
+
+        <Modal visible={resetModal} onDismiss={() => setResetModal(false)} contentContainerStyle={styles.modalBox}>
+          <Text variant="titleMedium" style={{ fontWeight: '800', color: palette.text, marginBottom: spacing.xs }}>
+            Reset Password
+          </Text>
+          <Text variant="bodySmall" style={{ color: palette.textMuted, marginBottom: spacing.sm }}>
+            Set a new password for {resetTarget?.email}
+          </Text>
+          <TextInput mode="outlined" label="New Password" value={newPassword} onChangeText={setNewPassword} style={styles.input} />
+          <Button mode="contained" onPress={handleResetPassword} style={{ marginTop: spacing.xs, borderRadius: 12 }}>
+            Update Password
+          </Button>
+        </Modal>
+      </Portal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: palette.bg, height: Platform.OS === 'web' ? '100vh' : '100%' },
+  appbar: { backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border },
+  tabsWrap: { paddingVertical: spacing.sm, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },
+  scroll: { padding: spacing.md, paddingBottom: spacing.xl },
+  container: { width: '100%', maxWidth: 720, alignSelf: 'center' },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
+  kpiCard: {
+    width: '48%',
+    backgroundColor: palette.surface,
+    borderRadius: 18,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: '#D8E0EB',
+    ...softShadow,
+  },
+  card: {
+    backgroundColor: palette.surface,
+    borderRadius: 20,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: '#D8E0EB',
+    ...softShadow,
+  },
+  cardTitle: { color: palette.text, fontWeight: '800', marginBottom: spacing.sm },
+  noticeRow: {
+    backgroundColor: palette.surfaceAlt,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#D8E0EB',
+  },
+  searchbar: {
+    backgroundColor: palette.surface,
+    borderRadius: 24,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: '#D8E0EB',
+  },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.sm },
+  subItem: {
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  input: { marginBottom: spacing.sm, backgroundColor: palette.surfaceAlt },
+  modalBox: {
+    backgroundColor: palette.surface,
+    margin: spacing.lg,
+    padding: spacing.lg,
+    borderRadius: 22,
+    maxWidth: 400,
+    width: '92%',
+    alignSelf: 'center',
+    borderWidth: 1,
+    borderColor: '#D8E0EB',
+  },
+});

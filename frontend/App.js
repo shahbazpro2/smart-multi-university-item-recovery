@@ -14,6 +14,7 @@ import ProfileScreen from './screens/ProfileScreen';
 import ForgotPasswordScreen from './screens/ForgotPasswordScreen';
 import ReportItemScreen from './screens/ReportItemScreen';
 import SearchScreen from './screens/SearchScreen';
+import AdminScreen from './screens/AdminScreen';
 import ItemDetailScreen from './screens/ItemDetailScreen';
 import MatchesScreen from './screens/MatchesScreen';
 import QRCodeScreen from './screens/QRCodeScreen';
@@ -80,6 +81,7 @@ export default function App() {
             <Stack.Screen name="ClaimVerification" component={ClaimVerificationScreen} />
             <Stack.Screen name="Chat" component={ChatScreen} />
             <Stack.Screen name="Notifications" component={NotificationsScreen} />
+            <Stack.Screen name="Admin" component={AdminScreen} />
           </Stack.Navigator>
         </NavigationContainer>
       </PaperProvider>

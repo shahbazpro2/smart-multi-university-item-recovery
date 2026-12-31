@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const { logAdminAudit } = require('../utils/notificationService');
 
 function getAdminScope(user) {
+  if (user.role === 'superadmin') return {};
   if (user.universityId) {
     return { universityId: user.universityId._id || user.universityId };
   }
@@ -151,7 +152,7 @@ exports.toggleUserStatus = async (req, res) => {
 exports.updateUserRole = async (req, res) => {
   try {
     const { role } = req.body;
-    if (!['student', 'staff', 'admin'].includes(role)) return res.status(400).json({ error: 'Invalid role.' });
+    if (!['student', 'staff', 'admin', 'superadmin'].includes(role)) return res.status(400).json({ error: 'Invalid role.' });
     const user = await User.findByIdAndUpdate(req.params.id, { role }, { new: true }).select('name email role isActive');
     if (!user) return res.status(404).json({ error: 'User not found.' });
 

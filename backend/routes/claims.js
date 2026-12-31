@@ -179,7 +179,7 @@ router.post('/:claimId/confirm-handover', async (req, res) => {
     const claim = await Claim.findById(req.params.claimId).populate('itemId');
     if (!claim) return res.status(404).json({ error: 'Claim not found.' });
 
-    if (claim.finderId.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (claim.finderId.toString() !== req.user._id.toString() && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Only the finder can confirm the handover PIN.' });
     }
     if (claim.claimStatus !== 'approved') {
@@ -252,7 +252,7 @@ router.get('/item/:itemId/ranked', async (req, res) => {
     const item = await Item.findById(req.params.itemId);
     if (!item) return res.status(404).json({ error: 'Item not found.' });
 
-    if (item.user.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (item.user.toString() !== req.user._id.toString() && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Only the item reporter or admin can compare candidate answers.' });
     }
 
@@ -291,7 +291,7 @@ router.post('/:claimId/select-authentic', async (req, res) => {
     const claim = await Claim.findById(req.params.claimId).populate('itemId');
     if (!claim) return res.status(404).json({ error: 'Claim not found.' });
 
-    if (claim.finderId.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (claim.finderId.toString() !== req.user._id.toString() && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Only the item reporter can select the authentic match.' });
     }
 

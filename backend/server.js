@@ -86,11 +86,26 @@ async function connectDB() {
           try {
             const User = require('./models/User');
             const bcrypt = require('bcryptjs');
+            const superEmail = 'superadmin@smuirs.edu.pk';
+            const superExists = await User.findOne({ email: superEmail });
+            if (!superExists) {
+              const hashedSuper = await bcrypt.hash('superadmin123', 10);
+              await User.create({
+                name: 'Super Admin',
+                email: superEmail,
+                password: hashedSuper,
+                role: 'superadmin',
+                accountType: 'public',
+                isVerified: true,
+                isActive: true,
+              });
+              console.log('Default Super User created: superadmin@smuirs.edu.pk / superadmin123');
+            }
             const adminEmail = 'admin@university.edu';
             const adminExists = await User.findOne({ email: adminEmail });
             if (!adminExists) {
               const hashed = await bcrypt.hash('admin123', 10);
-              await User.create({ name: 'System Admin', email: adminEmail, password: hashed, role: 'admin' });
+              await User.create({ name: 'System Admin', email: adminEmail, password: hashed, role: 'admin', accountType: 'public' });
               console.log('Default admin created: admin@university.edu / admin123');
             }
           } catch (e) {
