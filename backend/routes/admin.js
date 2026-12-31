@@ -9,6 +9,8 @@ const {
   addUniversity,
   toggleUniversity,
   exportCsv,
+  getAiSettings,
+  updateAiSettings,
 } = require('../controllers/adminController');
 const { protect, authorize } = require('../middleware/auth');
 
@@ -25,5 +27,7 @@ router.delete('/items/:id', deleteItem);
 router.post('/universities', addUniversity);
 router.put('/universities/:id/toggle', toggleUniversity);
 router.get('/export-csv', exportCsv);
+router.get('/ai-settings', getAiSettings);
+router.put('/ai-settings', updateAiSettings);
 
 module.exports = router;

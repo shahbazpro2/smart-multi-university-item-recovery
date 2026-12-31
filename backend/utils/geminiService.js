@@ -1,25 +1,69 @@
 const { GoogleGenAI } = require('@google/genai');
+const SystemSetting = require('../models/SystemSetting');
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-helium';
+const FALLBACK_MODEL = 'gemini-helium';
 
 let cachedClient = null;
 let cachedKey = null;
+let cachedConfig = null;
+let cachedConfigAt = 0;
+const CONFIG_TTL_MS = 15000;
 
-function isGeminiConfigured() {
-  const enabled = String(process.env.ENABLE_GEMINI_AI || '').trim().toLowerCase();
-  if (enabled !== 'true' && enabled !== '1') return false;
-  const key = (process.env.GEMINI_API_KEY || '').trim();
-  return key.length > 10 && !key.startsWith('PASTE_YOUR_');
+function invalidateAiConfigCache() {
+  cachedConfig = null;
+  cachedConfigAt = 0;
 }
 
-function getClient() {
-  if (!isGeminiConfigured()) return null;
-  const key = process.env.GEMINI_API_KEY.trim();
-  if (!cachedClient || cachedKey !== key) {
-    cachedClient = new GoogleGenAI({ apiKey: key });
-    cachedKey = key;
+function getEnvConfig() {
+  const enabledStr = String(process.env.ENABLE_GEMINI_AI || '').trim().toLowerCase();
+  const enableGeminiAi = enabledStr === 'true' || enabledStr === '1';
+  const rawKey = (process.env.GEMINI_API_KEY || '').trim();
+  const geminiApiKey = rawKey && !rawKey.startsWith('PASTE_YOUR_') ? rawKey : '';
+  const geminiModel = (process.env.GEMINI_MODEL || FALLBACK_MODEL).trim() || FALLBACK_MODEL;
+  return { enableGeminiAi, geminiApiKey, geminiModel, source: 'env' };
+}
+
+async function getEffectiveAiConfig() {
+  if (cachedConfig && Date.now() - cachedConfigAt < CONFIG_TTL_MS) {
+    return cachedConfig;
   }
-  return cachedClient;
+  const envCfg = getEnvConfig();
+  try {
+    const doc = await SystemSetting.findOne({ key: 'ai_config' }).lean();
+    if (doc) {
+      const dbKey = (doc.geminiApiKey || '').trim();
+      cachedConfig = {
+        enableGeminiAi: Boolean(doc.enableGeminiAi),
+        geminiApiKey: dbKey || envCfg.geminiApiKey,
+        geminiModel: (doc.geminiModel || envCfg.geminiModel || FALLBACK_MODEL).trim(),
+        source: 'database',
+      };
+      cachedConfigAt = Date.now();
+      return cachedConfig;
+    }
+  } catch (err) {
+    // Fall back silently to env config if DB isn't ready
+  }
+  cachedConfig = envCfg;
+  cachedConfigAt = Date.now();
+  return cachedConfig;
+}
+
+function isGeminiConfigured() {
+  const cfg = cachedConfig || getEnvConfig();
+  return Boolean(cfg.enableGeminiAi && cfg.geminiApiKey && cfg.geminiApiKey.length > 10);
+}
+
+async function getActiveClientAndModel() {
+  const cfg = await getEffectiveAiConfig();
+  if (!cfg.enableGeminiAi || !cfg.geminiApiKey || cfg.geminiApiKey.length <= 10) {
+    return null;
+  }
+  if (!cachedClient || cachedKey !== cfg.geminiApiKey) {
+    cachedClient = new GoogleGenAI({ apiKey: cfg.geminiApiKey });
+    cachedKey = cfg.geminiApiKey;
+  }
+  return { ai: cachedClient, model: cfg.geminiModel || FALLBACK_MODEL };
 }
 
 function parseDataUrl(imageStr) {
@@ -45,13 +89,9 @@ function safeParseJson(text) {
   }
 }
 
-/**
- * Grade a claimant's ownership verification answers using Gemini Interactions API.
- * Returns { scores: [{ id, score, reason }], provider: 'gemini' } or null on fallback.
- */
 async function gradeClaimAnswersWithGemini(itemContext, qaItems) {
-  const ai = getClient();
-  if (!ai || !Array.isArray(qaItems) || qaItems.length === 0) return null;
+  const active = await getActiveClientAndModel();
+  if (!active || !Array.isArray(qaItems) || qaItems.length === 0) return null;
 
   try {
     const prompt = [
@@ -70,8 +110,8 @@ async function gradeClaimAnswersWithGemini(itemContext, qaItems) {
       ),
     ].join('\n\n');
 
-    const interaction = await ai.interactions.create({
-      model: DEFAULT_MODEL,
+    const interaction = await active.ai.interactions.create({
+      model: active.model,
       store: false,
       input: prompt,
       response_format: {
@@ -100,20 +140,16 @@ async function gradeClaimAnswersWithGemini(itemContext, qaItems) {
 
     const parsed = safeParseJson(interaction.output_text);
     if (!parsed || !Array.isArray(parsed.scores)) return null;
-    return { scores: parsed.scores, provider: 'gemini', model: DEFAULT_MODEL };
+    return { scores: parsed.scores, provider: 'gemini', model: active.model };
   } catch (err) {
     console.warn('Gemini claim grading fallback:', err.message);
     return null;
   }
 }
 
-/**
- * Score how likely two items (one Lost, one Found) are the exact same physical item.
- * Supports multimodal comparison when base64 images are present.
- */
 async function scoreItemMatchWithGemini(itemA, itemB) {
-  const ai = getClient();
-  if (!ai) return null;
+  const active = await getActiveClientAndModel();
+  if (!active) return null;
 
   try {
     const parts = [
@@ -133,8 +169,8 @@ async function scoreItemMatchWithGemini(itemA, itemB) {
     if (imgA) parts.push({ type: 'image', data: imgA.data, mime_type: imgA.mime_type });
     if (imgB) parts.push({ type: 'image', data: imgB.data, mime_type: imgB.mime_type });
 
-    const interaction = await ai.interactions.create({
-      model: DEFAULT_MODEL,
+    const interaction = await active.ai.interactions.create({
+      model: active.model,
       store: false,
       input: parts,
       response_format: {
@@ -169,19 +205,16 @@ async function scoreItemMatchWithGemini(itemA, itemB) {
   }
 }
 
-/**
- * Analyze an uploaded photo with Gemini Vision to extract searchable keywords & attributes for Visual Search.
- */
 async function analyzeImageForVisualSearch(base64Image) {
-  const ai = getClient();
-  if (!ai) return null;
+  const active = await getActiveClientAndModel();
+  if (!active) return null;
 
   const img = parseDataUrl(base64Image);
   if (!img) return null;
 
   try {
-    const interaction = await ai.interactions.create({
-      model: DEFAULT_MODEL,
+    const interaction = await active.ai.interactions.create({
+      model: active.model,
       store: false,
       input: [
         {
@@ -219,6 +252,8 @@ async function analyzeImageForVisualSearch(base64Image) {
 
 module.exports = {
   isGeminiConfigured,
+  getEffectiveAiConfig,
+  invalidateAiConfigCache,
   gradeClaimAnswersWithGemini,
   scoreItemMatchWithGemini,
   analyzeImageForVisualSearch,

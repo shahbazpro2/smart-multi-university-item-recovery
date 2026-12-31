@@ -3,7 +3,7 @@ const MatchResult = require('../models/MatchResult');
 const SavedSearch = require('../models/SavedSearch');
 const { createNotification } = require('./notificationService');
 const {
-  isGeminiConfigured,
+  getEffectiveAiConfig,
   scoreItemMatchWithGemini,
   analyzeImageForVisualSearch,
 } = require('./geminiService');
@@ -145,7 +145,8 @@ async function runMatchingForItem(item, { threshold = 0.35, crossUniversity = fa
     const candidates = await Item.find(query);
     const createdMatches = [];
     let geminiCallsUsed = 0;
-    const useGemini = isGeminiConfigured();
+    const aiCfg = await getEffectiveAiConfig();
+    const useGemini = Boolean(aiCfg.enableGeminiAi && aiCfg.geminiApiKey && aiCfg.geminiApiKey.length > 10);
 
     for (const candidate of candidates) {
       const hasBothVectors =

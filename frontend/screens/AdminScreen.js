@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, Alert, Platform } from 'react-native';
 import {
   Appbar, Surface, Text, Chip, Button, ActivityIndicator, Searchbar,
-  List, Divider, TextInput, Portal, Modal, IconButton, RadioButton,
+  List, Divider, TextInput, Portal, Modal, IconButton, RadioButton, Switch,
 } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
@@ -15,7 +15,14 @@ const TABS = [
   { id: 'items', label: 'Items & Claims', icon: 'package-variant-closed' },
   { id: 'categories', label: 'Categories', icon: 'shape-outline' },
   { id: 'universities', label: 'Campuses', icon: 'school-outline' },
+  { id: 'ai', label: 'AI Settings', icon: 'robot-outline' },
   { id: 'audit', label: 'Audit Logs', icon: 'clipboard-text-clock-outline' },
+];
+
+const GEMINI_MODELS = [
+  { id: 'gemini-helium', label: 'Gemini Helium (Recommended)' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite' },
 ];
 
 const ICON_PRESETS = [
@@ -45,6 +52,15 @@ export default function AdminScreen({ navigation }) {
   const [catName, setCatName] = useState('');
   const [catIcon, setCatIcon] = useState('tag-outline');
   const [savingCat, setSavingCat] = useState(false);
+
+  // AI Settings state
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiModel, setAiModel] = useState('gemini-helium');
+  const [aiHasKey, setAiHasKey] = useState(false);
+  const [aiMaskedKey, setAiMaskedKey] = useState('');
+  const [aiKeyInput, setAiKeyInput] = useState('');
+  const [showAiKey, setShowAiKey] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
 
   // Add University modal
   const [uniModal, setUniModal] = useState(false);
@@ -78,14 +94,21 @@ export default function AdminScreen({ navigation }) {
     setError('');
     try {
       const headers = await getHeaders();
-      const [dashRes, usersRes, catsRes] = await Promise.all([
+      const [dashRes, usersRes, catsRes, aiRes] = await Promise.all([
         axios.get(`${API_BASE}/admin/dashboard`, { headers, timeout: 15000 }),
         axios.get(`${API_BASE}/admin/users`, { headers, timeout: 15000 }),
         axios.get(`${API_BASE}/categories/all`, { headers, timeout: 15000 }).catch(() => ({ data: [] })),
+        axios.get(`${API_BASE}/admin/ai-settings`, { headers, timeout: 15000 }).catch(() => ({ data: null })),
       ]);
       setData(dashRes.data);
       setUsers(usersRes.data || []);
       setCategories(catsRes.data || []);
+      if (aiRes.data) {
+        setAiEnabled(Boolean(aiRes.data.enableGeminiAi));
+        setAiModel(aiRes.data.geminiModel || 'gemini-helium');
+        setAiHasKey(Boolean(aiRes.data.hasApiKey));
+        setAiMaskedKey(aiRes.data.maskedApiKey || '');
+      }
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Failed to load admin data.');
     } finally {
@@ -271,6 +294,34 @@ export default function AdminScreen({ navigation }) {
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: doDel },
       ]);
+    }
+  };
+
+  const handleSaveAiSettings = async (clearKey = false) => {
+    setSavingAi(true);
+    try {
+      const headers = await getHeaders();
+      const res = await axios.put(
+        `${API_BASE}/admin/ai-settings`,
+        {
+          enableGeminiAi: aiEnabled,
+          geminiModel: aiModel,
+          geminiApiKey: clearKey ? '' : aiKeyInput.trim(),
+          clearApiKey: clearKey,
+        },
+        { headers }
+      );
+      const s = res.data.settings || {};
+      setAiEnabled(Boolean(s.enableGeminiAi));
+      setAiHasKey(Boolean(s.hasApiKey));
+      setAiMaskedKey(s.maskedApiKey || '');
+      setAiModel(s.geminiModel || 'gemini-helium');
+      setAiKeyInput('');
+      showAlert('AI Settings Updated', res.data.message);
+    } catch (err) {
+      showAlert('Error', err.response?.data?.error || 'Failed to save AI settings.');
+    } finally {
+      setSavingAi(false);
     }
   };
 
@@ -580,6 +631,110 @@ export default function AdminScreen({ navigation }) {
                   </Surface>
                 ))}
               </>
+            )}
+
+            {/* AI SETTINGS TAB */}
+            {activeTab === 'ai' && (
+              <Surface style={styles.card} elevation={1}>
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text variant="titleMedium" style={{ color: palette.text, fontWeight: '800' }}>
+                      Gemini AI Studio Engine
+                    </Text>
+                    <Text variant="bodySmall" style={{ color: palette.textMuted, marginTop: 2 }}>
+                      Toggle cloud Gemini AI for ownership Q&A grading, item matching, and visual search. When disabled, the built-in local AI engine runs automatically.
+                    </Text>
+                  </View>
+                  <Switch value={aiEnabled} onValueChange={setAiEnabled} color={palette.primary} />
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: spacing.sm, marginBottom: spacing.md }}>
+                  <Chip
+                    compact
+                    icon={aiEnabled ? 'check-circle-outline' : 'pause-circle-outline'}
+                    style={{ backgroundColor: aiEnabled ? palette.successSoft : palette.surfaceAlt }}
+                    textStyle={{ color: aiEnabled ? palette.success : palette.textMuted, fontWeight: '700', fontSize: 11 }}
+                  >
+                    {aiEnabled ? 'Gemini AI Enabled' : 'Gemini Disabled (Local Fallback)'}
+                  </Chip>
+                  <Chip
+                    compact
+                    icon={aiHasKey ? 'key-check' : 'key-remove'}
+                    style={{ backgroundColor: aiHasKey ? palette.primarySoft : palette.warningSoft }}
+                    textStyle={{ color: aiHasKey ? palette.primary : palette.warning, fontWeight: '700', fontSize: 11 }}
+                  >
+                    {aiHasKey ? `Key: ${aiMaskedKey}` : 'No API Key Saved'}
+                  </Chip>
+                </View>
+
+                <TextInput
+                  mode="outlined"
+                  label="Google AI Studio API Key"
+                  placeholder={aiHasKey ? 'Leave blank to keep existing key, or paste new key' : 'Paste your Gemini API key here'}
+                  value={aiKeyInput}
+                  onChangeText={setAiKeyInput}
+                  secureTextEntry={!showAiKey}
+                  autoCapitalize="none"
+                  left={<TextInput.Icon icon="key-outline" />}
+                  right={
+                    <TextInput.Icon
+                      icon={showAiKey ? 'eye-off-outline' : 'eye-outline'}
+                      onPress={() => setShowAiKey(!showAiKey)}
+                    />
+                  }
+                  style={styles.input}
+                />
+
+                <Text variant="labelMedium" style={{ color: palette.textMuted, marginBottom: 6, marginTop: 4 }}>
+                  Gemini Model
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.md }}>
+                  {GEMINI_MODELS.map((m) => {
+                    const active = aiModel === m.id;
+                    return (
+                      <Chip
+                        key={m.id}
+                        compact
+                        selected={active}
+                        selectedColor={palette.primary}
+                        onPress={() => setAiModel(m.id)}
+                        style={{
+                          backgroundColor: active ? palette.primarySoft : palette.surfaceAlt,
+                          borderWidth: 1,
+                          borderColor: active ? palette.primary : '#D8E0EB',
+                        }}
+                        textStyle={{ color: active ? palette.onPrimarySoft : palette.textMuted, fontWeight: active ? '700' : '500' }}
+                      >
+                        {m.label}
+                      </Chip>
+                    );
+                  })}
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                  {aiHasKey && (
+                    <Button
+                      mode="outlined"
+                      textColor={palette.danger}
+                      onPress={() => handleSaveAiSettings(true)}
+                      disabled={savingAi}
+                      style={{ flex: 1, borderRadius: 12 }}
+                    >
+                      Clear Key
+                    </Button>
+                  )}
+                  <Button
+                    mode="contained"
+                    icon="content-save-outline"
+                    onPress={() => handleSaveAiSettings(false)}
+                    loading={savingAi}
+                    disabled={savingAi}
+                    style={{ flex: 2, borderRadius: 12 }}
+                  >
+                    Save AI Settings
+                  </Button>
+                </View>
+              </Surface>
             )}
 
             {/* AUDIT LOGS TAB */}

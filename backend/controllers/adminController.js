@@ -5,8 +5,10 @@ const MatchResult = require('../models/MatchResult');
 const Claim = require('../models/Claim');
 const Message = require('../models/Message');
 const AuditLog = require('../models/AuditLog');
+const SystemSetting = require('../models/SystemSetting');
 const bcrypt = require('bcryptjs');
 const { logAdminAudit } = require('../utils/notificationService');
+const { getEffectiveAiConfig, invalidateAiConfigCache } = require('../utils/geminiService');
 
 function getAdminScope(user) {
   if (user.role === 'superadmin') return {};
@@ -242,5 +244,74 @@ exports.exportCsv = async (req, res) => {
     res.send(header + rows);
   } catch (err) {
     res.status(500).json({ error: 'Failed to export CSV.' });
+  }
+};
+
+function maskSecret(key) {
+  if (!key || key.length < 8) return key ? '••••••••' : '';
+  return `${key.slice(0, 6)}••••••••${key.slice(-4)}`;
+}
+
+exports.getAiSettings = async (req, res) => {
+  try {
+    invalidateAiConfigCache();
+    const cfg = await getEffectiveAiConfig();
+    res.json({
+      enableGeminiAi: Boolean(cfg.enableGeminiAi),
+      hasApiKey: Boolean(cfg.geminiApiKey && cfg.geminiApiKey.length > 10),
+      maskedApiKey: maskSecret(cfg.geminiApiKey),
+      geminiModel: cfg.geminiModel || 'gemini-helium',
+      source: cfg.source || 'env',
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load AI settings.' });
+  }
+};
+
+exports.updateAiSettings = async (req, res) => {
+  try {
+    const { enableGeminiAi, geminiApiKey, geminiModel, clearApiKey } = req.body;
+    const existing = await SystemSetting.findOne({ key: 'ai_config' });
+
+    const update = {
+      key: 'ai_config',
+      enableGeminiAi: Boolean(enableGeminiAi),
+      geminiModel: String(geminiModel || existing?.geminiModel || 'gemini-helium').trim() || 'gemini-helium',
+      updatedBy: req.user.email,
+    };
+
+    if (clearApiKey === true) {
+      update.geminiApiKey = '';
+    } else if (typeof geminiApiKey === 'string' && geminiApiKey.trim().length > 0) {
+      update.geminiApiKey = geminiApiKey.trim();
+    } else if (existing?.geminiApiKey) {
+      update.geminiApiKey = existing.geminiApiKey;
+    }
+
+    await SystemSetting.findOneAndUpdate({ key: 'ai_config' }, update, { upsert: true, new: true });
+    invalidateAiConfigCache();
+    const cfg = await getEffectiveAiConfig();
+
+    await logAdminAudit(
+      req.user,
+      cfg.enableGeminiAi ? 'Enabled Gemini AI' : 'Disabled Gemini AI',
+      'settings',
+      null,
+      `model=${cfg.geminiModel}`
+    );
+
+    res.json({
+      message: `AI settings saved. Gemini AI is now ${cfg.enableGeminiAi ? 'ENABLED' : 'DISABLED'}.`,
+      settings: {
+        enableGeminiAi: Boolean(cfg.enableGeminiAi),
+        hasApiKey: Boolean(cfg.geminiApiKey && cfg.geminiApiKey.length > 10),
+        maskedApiKey: maskSecret(cfg.geminiApiKey),
+        geminiModel: cfg.geminiModel,
+        source: 'database',
+      },
+    });
+  } catch (err) {
+    console.error('Update AI settings error:', err);
+    res.status(500).json({ error: 'Failed to update AI settings.' });
   }
 };
