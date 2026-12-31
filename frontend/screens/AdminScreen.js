@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, Alert, Platform } from 'react-native';
 import {
   Appbar, Surface, Text, Chip, Button, ActivityIndicator, Searchbar,
-  List, Divider, TextInput, Portal, Modal, IconButton,
+  List, Divider, TextInput, Portal, Modal, IconButton, RadioButton,
 } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
@@ -15,6 +15,13 @@ const TABS = [
   { id: 'items', label: 'Items & Claims', icon: 'package-variant-closed' },
   { id: 'universities', label: 'Campuses', icon: 'school-outline' },
   { id: 'audit', label: 'Audit Logs', icon: 'clipboard-text-clock-outline' },
+];
+
+const ROLE_OPTIONS = [
+  { id: 'student', label: 'Student', desc: 'Standard university/public user access' },
+  { id: 'staff', label: 'Staff', desc: 'Campus staff & lost-and-found desk access' },
+  { id: 'admin', label: 'Admin', desc: 'University administrator access' },
+  { id: 'superadmin', label: 'Super Admin', desc: 'Full global multi-university control' },
 ];
 
 export default function AdminScreen({ navigation }) {
@@ -35,6 +42,12 @@ export default function AdminScreen({ navigation }) {
   const [resetModal, setResetModal] = useState(false);
   const [resetTarget, setResetTarget] = useState(null);
   const [newPassword, setNewPassword] = useState('password123');
+
+  // Assign Role modal
+  const [roleModal, setRoleModal] = useState(false);
+  const [roleTarget, setRoleTarget] = useState(null);
+  const [selectedRole, setSelectedRole] = useState('student');
+  const [savingRole, setSavingRole] = useState(false);
 
   const showAlert = (title, msg) => {
     if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
@@ -90,16 +103,29 @@ export default function AdminScreen({ navigation }) {
     }
   };
 
-  const handleCycleRole = async (u) => {
-    const order = ['student', 'staff', 'admin', 'superadmin'];
-    const nextRole = order[(order.indexOf(u.role) + 1) % order.length];
+  const openRoleModal = (u) => {
+    setRoleTarget(u);
+    setSelectedRole(u.role || 'student');
+    setRoleModal(true);
+  };
+
+  const handleAssignRole = async () => {
+    if (!roleTarget || !selectedRole) return;
+    setSavingRole(true);
     try {
       const headers = await getHeaders();
-      const res = await axios.put(`${API_BASE}/admin/users/${u._id}/role`, { role: nextRole }, { headers });
-      showAlert('Role Updated', res.data.message);
+      const res = await axios.put(
+        `${API_BASE}/admin/users/${roleTarget._id}/role`,
+        { role: selectedRole },
+        { headers }
+      );
+      setRoleModal(false);
+      showAlert('Role Assigned', res.data.message);
       loadDashboard();
     } catch (err) {
-      showAlert('Error', err.response?.data?.error || 'Failed to update role.');
+      showAlert('Error', err.response?.data?.error || 'Failed to assign role.');
+    } finally {
+      setSavingRole(false);
     }
   };
 
@@ -331,8 +357,8 @@ export default function AdminScreen({ navigation }) {
                       </Chip>
                     </View>
                     <View style={styles.actionRow}>
-                      <Button mode="outlined" compact onPress={() => handleCycleRole(u)}>
-                        Switch Role
+                      <Button mode="outlined" compact icon="account-cog-outline" onPress={() => openRoleModal(u)}>
+                        Assign Role
                       </Button>
                       <Button
                         mode="outlined"
@@ -479,6 +505,54 @@ export default function AdminScreen({ navigation }) {
             Update Password
           </Button>
         </Modal>
+
+        <Modal visible={roleModal} onDismiss={() => setRoleModal(false)} contentContainerStyle={styles.modalBox}>
+          <Text variant="titleMedium" style={{ fontWeight: '800', color: palette.text, marginBottom: 2 }}>
+            Assign Role
+          </Text>
+          <Text variant="bodySmall" style={{ color: palette.textMuted, marginBottom: spacing.sm }}>
+            {roleTarget?.name} ({roleTarget?.email})
+          </Text>
+          <RadioButton.Group onValueChange={setSelectedRole} value={selectedRole}>
+            {ROLE_OPTIONS.map((r) => {
+              const active = selectedRole === r.id;
+              return (
+                <Surface
+                  key={r.id}
+                  style={[
+                    styles.roleOption,
+                    active && { borderColor: palette.primary, backgroundColor: palette.primarySoft },
+                  ]}
+                  elevation={0}
+                >
+                  <List.Item
+                    title={r.label}
+                    description={r.desc}
+                    titleStyle={{ color: palette.text, fontWeight: '700', fontSize: 14 }}
+                    descriptionStyle={{ color: palette.textMuted, fontSize: 12 }}
+                    onPress={() => setSelectedRole(r.id)}
+                    right={() => <RadioButton value={r.id} color={palette.primary} />}
+                    style={{ paddingVertical: 2 }}
+                  />
+                </Surface>
+              );
+            })}
+          </RadioButton.Group>
+          <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
+            <Button mode="outlined" onPress={() => setRoleModal(false)} style={{ flex: 1, borderRadius: 12 }}>
+              Cancel
+            </Button>
+            <Button
+              mode="contained"
+              onPress={handleAssignRole}
+              loading={savingRole}
+              disabled={savingRole}
+              style={{ flex: 1, borderRadius: 12 }}
+            >
+              Save Role
+            </Button>
+          </View>
+        </Modal>
       </Portal>
     </View>
   );
@@ -534,6 +608,14 @@ const styles = StyleSheet.create({
     borderBottomColor: palette.border,
   },
   input: { marginBottom: spacing.sm, backgroundColor: palette.surfaceAlt },
+  roleOption: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#D8E0EB',
+    backgroundColor: palette.surfaceAlt,
+    marginBottom: 8,
+    overflow: 'hidden',
+  },
   modalBox: {
     backgroundColor: palette.surface,
     margin: spacing.lg,
