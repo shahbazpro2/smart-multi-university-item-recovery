@@ -635,6 +635,7 @@ export default function AdminScreen({ navigation }) {
 
             {/* AI SETTINGS TAB */}
             {activeTab === 'ai' && (
+              <>
               <Surface style={styles.card} elevation={1}>
                 <View style={styles.rowBetween}>
                   <View style={{ flex: 1, paddingRight: 8 }}>
@@ -735,6 +736,46 @@ export default function AdminScreen({ navigation }) {
                   </Button>
                 </View>
               </Surface>
+
+              <Surface style={styles.card} elevation={1}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xs }}>
+                  <IconButton icon="cpu-64-bit" iconColor={palette.primary} size={22} style={{ margin: 0, marginRight: 6 }} />
+                  <Text variant="titleSmall" style={{ color: palette.text, fontWeight: '800' }}>
+                    How the Built-In Local AI Engine Works
+                  </Text>
+                </View>
+                <Text variant="bodySmall" style={{ color: palette.textMuted, marginBottom: spacing.sm, lineHeight: 19 }}>
+                  Runs 100% free on the backend with zero API quota or internet dependency whenever Gemini AI is disabled or rate-limited:
+                </Text>
+
+                <View style={styles.noticeRow}>
+                  <Text variant="labelLarge" style={{ color: palette.text, fontWeight: '700' }}>
+                    1. Visual Feature Matching & Photo Search
+                  </Text>
+                  <Text variant="bodySmall" style={{ color: palette.textMuted, marginTop: 2, lineHeight: 18 }}>
+                    Extracts a 64-dimensional normalized vector (color/byte distribution + texture gradients) from uploaded item photos and computes Cosine Similarity to find visually similar items.
+                  </Text>
+                </View>
+
+                <View style={styles.noticeRow}>
+                  <Text variant="labelLarge" style={{ color: palette.text, fontWeight: '700' }}>
+                    2. Explainable Hybrid Lost ↔ Found Matching
+                  </Text>
+                  <Text variant="bodySmall" style={{ color: palette.textMuted, marginTop: 2, lineHeight: 18 }}>
+                    Combines visual similarity with keyword & prefix overlap, category match, and campus/location proximity to produce transparent match percentages in AI Hub.
+                  </Text>
+                </View>
+
+                <View style={styles.noticeRow}>
+                  <Text variant="labelLarge" style={{ color: palette.text, fontWeight: '700' }}>
+                    3. Semantic Q&A Verification & Candidate Ranking
+                  </Text>
+                  <Text variant="bodySmall" style={{ color: palette.textMuted, marginTop: 2, lineHeight: 18 }}>
+                    Grades multiple claimants' answers using synonym groups (e.g. navy ↔ blue, laptop ↔ macbook), Levenshtein typo tolerance, and character bigram matching — auto-approving high scores (≥65%) with a 4-digit Handover PIN and ranking all candidates for the reporter.
+                  </Text>
+                </View>
+              </Surface>
+              </>
             )}
 
             {/* AUDIT LOGS TAB */}
