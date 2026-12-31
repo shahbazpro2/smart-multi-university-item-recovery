@@ -248,8 +248,10 @@ exports.exportCsv = async (req, res) => {
 };
 
 function maskSecret(key) {
-  if (!key || key.length < 8) return key ? '••••••••' : '';
-  return `${key.slice(0, 6)}••••••••${key.slice(-4)}`;
+  const clean = String(key || '').trim();
+  if (!clean) return '';
+  if (clean.length < 8) return `${clean.slice(0, 2)}••••`;
+  return `${clean.slice(0, 6)}••••••••${clean.slice(-4)}`;
 }
 
 exports.getAiSettings = async (req, res) => {
@@ -258,7 +260,7 @@ exports.getAiSettings = async (req, res) => {
     const cfg = await getEffectiveAiConfig();
     res.json({
       enableGeminiAi: Boolean(cfg.enableGeminiAi),
-      hasApiKey: Boolean(cfg.geminiApiKey && cfg.geminiApiKey.length > 10),
+      hasApiKey: Boolean(cfg.geminiApiKey && cfg.geminiApiKey.trim().length > 0),
       maskedApiKey: maskSecret(cfg.geminiApiKey),
       geminiModel: cfg.geminiModel || 'gemini-helium',
       source: cfg.source || 'env',
@@ -304,7 +306,7 @@ exports.updateAiSettings = async (req, res) => {
       message: `AI settings saved. Gemini AI is now ${cfg.enableGeminiAi ? 'ENABLED' : 'DISABLED'}.`,
       settings: {
         enableGeminiAi: Boolean(cfg.enableGeminiAi),
-        hasApiKey: Boolean(cfg.geminiApiKey && cfg.geminiApiKey.length > 10),
+        hasApiKey: Boolean(cfg.geminiApiKey && cfg.geminiApiKey.trim().length > 0),
         maskedApiKey: maskSecret(cfg.geminiApiKey),
         geminiModel: cfg.geminiModel,
         source: 'database',

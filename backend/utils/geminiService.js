@@ -51,12 +51,12 @@ async function getEffectiveAiConfig() {
 
 function isGeminiConfigured() {
   const cfg = cachedConfig || getEnvConfig();
-  return Boolean(cfg.enableGeminiAi && cfg.geminiApiKey && cfg.geminiApiKey.length > 10);
+  return Boolean(cfg.enableGeminiAi && cfg.geminiApiKey && cfg.geminiApiKey.trim().length > 0);
 }
 
 async function getActiveClientAndModel() {
   const cfg = await getEffectiveAiConfig();
-  if (!cfg.enableGeminiAi || !cfg.geminiApiKey || cfg.geminiApiKey.length <= 10) {
+  if (!cfg.enableGeminiAi || !cfg.geminiApiKey || cfg.geminiApiKey.trim().length === 0) {
     return null;
   }
   if (!cachedClient || cachedKey !== cfg.geminiApiKey) {
